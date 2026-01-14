@@ -67,6 +67,11 @@ export default function MessageInput({
     .animate-pulse {
       animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     }
+
+    .textarea-container {
+      height: 65px !important;
+      max-height: 65px !important;
+    }
   `;
 
   return (
