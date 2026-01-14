@@ -95,54 +95,54 @@ export default function MessageInput({
         </div>
         
         <div className="flex items-center justify-between mt-2">
-          <div className="flex items-center gap-1">
-            {/* 附件按钮 */}
+          <div className="flex items-center gap-1.5">
+            {/* 附件按钮 - 调大25% */}
             <button 
               onClick={onAttachmentClick}
               disabled={disabled}
-              className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors border border-gray-100 hover:border-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="p-2 hover:bg-gray-100 rounded-lg transition-colors border border-gray-100 hover:border-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
               title={disabled ? "等待回复中" : "添加附件"}
             >
-              <Paperclip className="w-3.5 h-3.5 text-gray-500" />
+              <Paperclip className="w-4 h-4 text-gray-500" />
             </button>
             
-            {/* 深度思考切换按钮 */}
+            {/* 深度思考切换按钮 - 调大25% */}
             <button 
               onClick={() => !disabled && setIsDeepThinking(!isDeepThinking)}
               disabled={disabled}
-              className={`flex items-center gap-1 px-2 py-1 rounded-lg border transition-all text-xs ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all text-sm ${
                 isDeepThinking 
                 ? 'bg-blue-50 border-blue-200 text-blue-600 shadow-sm' 
                 : 'bg-white border-gray-100 text-gray-700 hover:bg-gray-50 hover:border-gray-300'
               } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
               title={disabled ? "等待回复中" : (isDeepThinking ? "关闭深度思考" : "开启深度思考")}
             >
-              <Atom className={`w-3 h-3 ${isDeepThinking ? 'animate-spin-slow' : ''}`} />
+              <Atom className={`w-4 h-4 ${isDeepThinking ? 'animate-spin-slow' : ''}`} />
               <span className="font-medium">深度思考</span>
               {isDeepThinking && (
-                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse ml-0.5"></span>
+                <span className="w-2 h-2 bg-blue-500 rounded-full animate-pulse ml-1"></span>
               )}
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
-            {/* 语音输入按钮 */}
+          <div className="flex items-center gap-1.5">
+            {/* 语音输入按钮 - 调大25% */}
             <button 
               onClick={onVoiceInputClick}
               disabled={disabled}
-              className="p-1 hover:bg-gray-100 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="p-1.5 hover:bg-gray-100 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               title={disabled ? "等待回复中" : "语音输入"}
             >
-              <Mic className="w-4 h-4 text-gray-400 hover:text-blue-500" />
+              <Mic className="w-5.5 h-5.5 text-gray-400 hover:text-blue-500" />
             </button>
             
-            <div className="w-[1px] h-4 bg-gray-200 mx-0.5" />
+            <div className="w-[1px] h-5 bg-gray-200 mx-1" />
             
-            {/* 发送按钮 */}
+            {/* 发送按钮 - 调大25% */}
             <button 
               onClick={handleSend}
               disabled={!inputValue.trim() || disabled}
-              className={`p-1.5 rounded-full transition-all ${
+              className={`p-2.5 rounded-full transition-all ${
                 inputValue.trim() && !disabled
                   ? 'bg-blue-600 text-white shadow hover:bg-blue-700 active:scale-95' 
                   : 'bg-gray-200 text-gray-400 cursor-not-allowed'
@@ -153,7 +153,7 @@ export default function MessageInput({
                 : "发送消息"
               }
             >
-              <ArrowUp className="w-3.5 h-3.5 stroke-[2px]" />
+              <ArrowUp className="w-5 h-5 stroke-[2px]" />
             </button>
           </div>
         </div>
