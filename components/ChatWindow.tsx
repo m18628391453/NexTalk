@@ -4,10 +4,28 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   SquarePen,
   PanelLeft,
+  Sparkles,
+  Brain,
+  Zap,
+  Loader2,
+  Clock,
+  CheckCircle,
+  XCircle,
 } from 'lucide-react';
 import MessageInput from './MessageInput';
 import QuickActions from './QuickActions';
 import { chatService } from '../api/chat';
+
+// Typing组件 - 模拟打字效果
+const Typing = () => {
+  return (
+    <div className="flex items-center space-x-1">
+      <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse"></div>
+      <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse delay-75"></div>
+      <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse delay-150"></div>
+    </div>
+  );
+};
 
 interface ChatMessage {
   id: number;
@@ -16,6 +34,22 @@ interface ChatMessage {
   message_id?: string;
   conversation_id?: string;
   created_at?: number;
+  isThinking?: boolean;
+  thinkingSteps?: string[];
+  nodeEvents?: Array<{
+    event: string;
+    data: any;
+    timestamp: number;
+  }>;
+}
+
+interface ThinkingStatus {
+  isActive: boolean;
+  currentNode?: string;
+  currentStep?: string;
+  progress?: number;
+  steps?: string[];
+  lastUpdate?: number;
 }
 
 export default function ChatWindow() {
@@ -23,15 +57,16 @@ export default function ChatWindow() {
   const [isLoading, setIsLoading] = useState(false);
   const [currentConversationId, setCurrentConversationId] = useState<string>();
   const [currentTaskId, setCurrentTaskId] = useState<string>();
+  const [thinkingStatus, setThinkingStatus] = useState<ThinkingStatus>({ isActive: false });
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController>(null);
 
   // 自动滚动到底部
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+  }, [messages]);
 
-  // ChatWindow.tsx 修改 handleSendMessage 函数中的调用部分
+  // 处理发送消息
   const handleSendMessage = async (message: string) => {
     console.log('发送消息:', message);
     
@@ -43,16 +78,16 @@ export default function ChatWindow() {
     };
     setMessages(prev => [...prev, userMessage]);
     
-    // 准备AI消息占位
+    // 准备AI消息占位 - 不立即显示，等待思考状态
     const aiMessageId = Date.now() + 1;
-    const aiMessage: ChatMessage = {
-      id: aiMessageId,
-      content: '',
-      sender: 'ai',
-    };
-    setMessages(prev => [...prev, aiMessage]);
     
     setIsLoading(true);
+    setThinkingStatus({
+      isActive: true,
+      steps: ['开始思考...'],
+      progress: 0,
+      lastUpdate: Date.now(),
+    });
     
     // 如果有之前的对话，取消它
     if (abortControllerRef.current) {
@@ -66,20 +101,85 @@ export default function ChatWindow() {
       let accumulatedContent = '';
       let messageId: string | undefined;
       let conversationId: string | undefined;
+      let currentAIMessageId = aiMessageId;
+      let nodeEvents: Array<{event: string, data: any, timestamp: number}> = [];
+      let hasCreatedAIMessage = false;
       
       await chatService.sendMessageStream(
         {
           query: message,
           conversation_id: currentConversationId,
-          user: 'demo_user_123', // 使用一个固定的用户ID
-          inputs: {}, // 添加必填的inputs字段（可以为空对象）
+          user: 'demo_user_123',
+          inputs: {},
           response_mode: 'streaming',
         },
         (chunk) => {
           console.log('处理数据块:', chunk.event);
           
           switch (chunk.event) {
+            case 'workflow_started':
+              setThinkingStatus(prev => ({
+                ...prev,
+                currentStep: '工作流开始执行',
+                progress: 10,
+                lastUpdate: Date.now(),
+              }));
+              nodeEvents.push({
+                event: 'workflow_started',
+                data: chunk,
+                timestamp: Date.now(),
+              });
+              break;
+              
+            case 'node_started':
+              const nodeName = chunk.data?.title || '未知节点';
+              setThinkingStatus(prev => ({
+                ...prev,
+                currentNode: nodeName,
+                currentStep: `${nodeName} 执行中`,
+                progress: Math.min((prev.progress || 0) + 15, 70),
+                lastUpdate: Date.now(),
+              }));
+              nodeEvents.push({
+                event: 'node_started',
+                data: chunk,
+                timestamp: Date.now(),
+              });
+              break;
+              
+            case 'node_finished':
+              const finishedNode = chunk.data?.title || '未知节点';
+              const status = chunk.data?.status;
+              const statusIcon = status === 'succeeded' ? '✅' : status === 'failed' ? '❌' : '⏳';
+              
+              setThinkingStatus(prev => ({
+                ...prev,
+                currentNode: undefined,
+                currentStep: `${statusIcon} ${finishedNode} 完成`,
+                progress: Math.min((prev.progress || 0) + 10, 80),
+                lastUpdate: Date.now(),
+              }));
+              nodeEvents.push({
+                event: 'node_finished',
+                data: chunk,
+                timestamp: Date.now(),
+              });
+              break;
+              
             case 'message':
+              // 第一次收到message事件时，创建AI消息
+              if (!hasCreatedAIMessage) {
+                const aiMessage: ChatMessage = {
+                  id: currentAIMessageId,
+                  content: '',
+                  sender: 'ai',
+                  isThinking: false, // 不显示思考状态，直接显示Typing
+                  nodeEvents: [...nodeEvents],
+                };
+                setMessages(prev => [...prev, aiMessage]);
+                hasCreatedAIMessage = true;
+              }
+              
               // 累积文本内容
               accumulatedContent += chunk.answer || '';
               messageId = chunk.message_id;
@@ -87,13 +187,13 @@ export default function ChatWindow() {
               
               setMessages(prev => 
                 prev.map(msg => 
-                  msg.id === aiMessageId 
+                  msg.id === currentAIMessageId 
                     ? { 
                         ...msg, 
                         content: accumulatedContent,
                         message_id: messageId,
                         conversation_id: conversationId,
-                        created_at: chunk.created_at
+                        created_at: chunk.created_at,
                       } 
                     : msg
                 )
@@ -102,7 +202,6 @@ export default function ChatWindow() {
               // 更新会话ID
               if (conversationId && !currentConversationId) {
                 setCurrentConversationId(conversationId);
-                console.log('设置新会话ID:', conversationId);
               }
               
               if (chunk.task_id) {
@@ -113,41 +212,31 @@ export default function ChatWindow() {
             case 'message_end':
               console.log('收到消息结束事件:', chunk);
               setIsLoading(false);
+              setThinkingStatus({ isActive: false });
+              break;
+              
+            case 'workflow_finished':
+              setThinkingStatus(prev => ({
+                ...prev,
+                currentStep: '工作流执行完成',
+                progress: 100,
+                lastUpdate: Date.now(),
+              }));
               break;
               
             case 'error':
               console.error('流式错误:', chunk);
               setIsLoading(false);
-              setMessages(prev => 
-                prev.map(msg => 
-                  msg.id === aiMessageId 
-                    ? { 
-                        ...msg, 
-                        content: `抱歉，发生错误: ${chunk.message || '未知错误'}` 
-                      } 
-                    : msg
-                )
-              );
-              break;
+              setThinkingStatus({ isActive: false });
               
-            case 'workflow_started':
-              console.log('工作流开始:', chunk);
-              break;
-              
-            case 'node_started':
-              console.log('节点开始:', chunk);
-              break;
-              
-            case 'node_finished':
-              console.log('节点完成:', chunk);
-              break;
-              
-            case 'workflow_finished':
-              console.log('工作流完成:', chunk);
-              break;
-              
-            case 'ping':
-              console.log('收到ping事件');
+              // 创建错误消息
+              const errorMessage: ChatMessage = {
+                id: currentAIMessageId,
+                content: `抱歉，发生错误: ${chunk.message || '未知错误'}`,
+                sender: 'ai',
+                isThinking: false,
+              };
+              setMessages(prev => [...prev, errorMessage]);
               break;
               
             default:
@@ -157,43 +246,93 @@ export default function ChatWindow() {
         () => {
           console.log('流式响应完成回调');
           setIsLoading(false);
+          setThinkingStatus({ isActive: false });
         },
         (error) => {
           console.error('流式请求失败:', error);
           setIsLoading(false);
+          setThinkingStatus({ isActive: false });
           
-          // 如果错误，更新AI消息为错误提示
-          setMessages(prev => 
-            prev.map(msg => 
-              msg.id === aiMessageId 
-                ? { 
-                    ...msg, 
-                    content: error instanceof Error 
-                      ? `抱歉，请求失败: ${error.message}` 
-                      : '抱歉，网络请求失败，请重试。' 
-                  } 
-                : msg
-            )
-          );
+          // 如果错误，创建错误消息
+          const errorMessage: ChatMessage = {
+            id: currentAIMessageId,
+            content: error instanceof Error 
+              ? `抱歉，请求失败: ${error.message}` 
+              : '抱歉，网络请求失败，请重试。',
+            sender: 'ai',
+            isThinking: false,
+          };
+          setMessages(prev => {
+            const existingMsg = prev.find(msg => msg.id === currentAIMessageId);
+            if (existingMsg) {
+              return prev.map(msg => 
+                msg.id === currentAIMessageId 
+                  ? { ...msg, content: errorMessage.content }
+                  : msg
+              );
+            }
+            return [...prev, errorMessage];
+          });
         }
       );
     } catch (error) {
       console.error('发送消息失败:', error);
       setIsLoading(false);
+      setThinkingStatus({ isActive: false });
       
-      setMessages(prev => 
-        prev.map(msg => 
-          msg.id === aiMessageId 
-            ? { 
-                ...msg, 
-                content: error instanceof Error 
-                  ? `抱歉，请求失败: ${error.message}` 
-                  : '抱歉，请求失败，请重试。' 
-              } 
-            : msg
-        )
-      );
+      const errorMessage: ChatMessage = {
+        id: aiMessageId,
+        content: error instanceof Error 
+          ? `抱歉，请求失败: ${error.message}` 
+          : '抱歉，请求失败，请重试。',
+        sender: 'ai',
+        isThinking: false,
+      };
+      setMessages(prev => [...prev, errorMessage]);
     }
+  };
+
+  // 渲染消息
+  const renderMessage = (msg: ChatMessage) => {
+    const isUser = msg.sender === 'user';
+    const isLatestUserMessage = !isUser && isLoading && messages[messages.length - 1]?.id === msg.id;
+    const showTyping = isLatestUserMessage && !msg.content;
+
+    return (
+      <div
+        key={msg.id}
+        className={`flex ${isUser ? 'justify-end' : 'justify-start'} animate-fadeIn mb-4`}
+      >
+        <div
+          className={`max-w-[80%] rounded-2xl px-4 py-3 ${
+            isUser
+              ? 'bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-br-none shadow-lg'
+              : 'bg-white border border-gray-200 shadow-sm rounded-bl-none'
+          }`}
+        >
+          {showTyping ? (
+            <div className="Message-content py-2">
+              <Typing />
+            </div>
+          ) : (
+            <>
+              <div className="whitespace-pre-wrap">{msg.content}</div>
+              
+              {msg.created_at && (
+                <div className={`flex items-center justify-between mt-2 pt-2 ${isUser ? 'border-blue-500/30' : 'border-gray-200'}`}>
+                  <p className={`text-xs ${isUser ? 'text-blue-200' : 'text-gray-500'}`}>
+                    {new Date(msg.created_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                  {!isUser && msg.content && (
+                    <Sparkles className="w-3 h-3 text-gray-400" />
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    );
   };
 
   const handleQuickAction = (actionId: string) => {
@@ -214,20 +353,18 @@ export default function ChatWindow() {
 
   const handleAttachmentClick = () => {
     console.log('点击了附件按钮');
-    // 这里可以实现文件上传逻辑
   };
 
   const handleVoiceInputClick = () => {
     console.log('点击了语音输入按钮');
-    // 这里可以实现语音输入逻辑
   };
 
   const handleNewConversation = () => {
     setMessages([]);
     setCurrentConversationId(undefined);
     setCurrentTaskId(undefined);
+    setThinkingStatus({ isActive: false });
     
-    // 取消当前请求
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -246,120 +383,114 @@ export default function ChatWindow() {
       animation: fadeIn 0.3s ease-out;
     }
     
-    @keyframes spin-slow {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
+    @keyframes slideDown {
+      from { transform: translate(-50%, -10px); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
     }
-    .animate-spin-slow {
-      animation: spin-slow 3s linear infinite;
+    .animate-slideDown {
+      animation: slideDown 0.3s ease-out;
+    }
+    
+    @keyframes typingBounce {
+      0%, 60%, 100% { transform: translateY(0); }
+      30% { transform: translateY(-4px); }
+    }
+    .animate-typing-bounce {
+      animation: typingBounce 1.4s infinite ease-in-out;
+    }
+    .animate-typing-bounce:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+    .animate-typing-bounce:nth-child(3) {
+      animation-delay: 0.4s;
     }
   `;
 
+  // 改进的Typing组件
+  const EnhancedTyping = () => {
+    return (
+      <div className="flex items-center space-x-1">
+        <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-typing-bounce"></div>
+        <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-typing-bounce"></div>
+        <div className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-typing-bounce"></div>
+      </div>
+    );
+  };
+
   return (
-    <div className="flex flex-col w-full h-screen bg-[#f9fafb] text-[#1a1a1a]">
+    <div className="flex flex-col w-full h-screen bg-gradient-to-b from-gray-50 to-gray-100 text-[#1a1a1a]">
       <style>{styles}</style>
       
       {/* 顶部导航栏 */}
-      <header className="flex items-center justify-between p-4 border-b border-gray-100 bg-white/80 backdrop-blur-sm sticky top-0 z-10">
+      <header className="flex items-center justify-between p-3 border-b border-gray-200 bg-white/95 backdrop-blur-md sticky top-0 z-10 shadow-sm">
         <button 
-          className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+          className="p-2 hover:bg-gray-100 rounded-lg transition-colors group"
           title="展开侧边栏"
           onClick={() => console.log('展开侧边栏')}
         >
-          <PanelLeft className="w-5 h-5 text-gray-600" />
+          <PanelLeft className="w-5 h-5 text-gray-600 group-hover:text-blue-600 transition-colors" />
         </button>
         
         <div className="flex flex-col items-center">
-          <h1 className="text-xl font-semibold text-gray-800">
-            AI 助手
-          </h1>
-          {currentConversationId && (
-            <p className="text-xs text-gray-500 mt-1">
-              会话ID: {currentConversationId.slice(0, 8)}...
-            </p>
-          )}
+          <div className="flex items-center gap-2">
+            <div>
+              <h1 className="text-base font-semibold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                AI助手
+              </h1>
+            </div>
+          </div>
         </div>
         
         <button 
-          className={`flex items-center gap-1 px-4 py-2 text-sm border rounded-full transition-colors ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg transition-all ${
             isLoading 
-              ? 'text-gray-400 border-gray-200 cursor-not-allowed' 
-              : 'text-blue-600 border-blue-200 hover:bg-blue-50 hover:border-blue-300'
+              ? 'text-gray-400 bg-gray-100 cursor-not-allowed' 
+              : 'text-blue-600 bg-blue-50 hover:bg-blue-100 hover:shadow active:scale-95'
           }`}
           onClick={handleNewConversation}
           disabled={isLoading}
           title={isLoading ? "等待回复完成后可开始新对话" : "开始新对话"}
         >
-          <SquarePen className="w-4 h-4" />
+          <SquarePen className="w-3.5 h-3.5" />
           <span>新对话</span>
         </button>
       </header>
 
       {/* 消息历史区域 */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto p-4 md:p-6 pt-16">
         {messages.length === 0 ? (
           // 初始状态：显示欢迎信息和快捷功能
-          <div className="flex flex-col items-center justify-center h-full -mt-12">
-            <div className="text-center mb-12">
-              <h1 className="text-4xl font-semibold mb-4 tracking-tight bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-                你好，我是 AI 助手
+          <div className="flex flex-col items-center justify-center h-full -mt-12 px-4">
+            <div className="text-center mb-8">
+              <h1 className="text-2xl font-bold mb-2 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                智能助手
               </h1>
-              <p className="text-gray-600 text-lg max-w-md">
-                基于工作流编排的智能助手，可以帮你处理各种任务
+              <p className="text-gray-600 text-sm max-w-sm">
+                基于工作流引擎的AI助手，为您提供精准服务
               </p>
             </div>
             
-            {/* 快捷功能卡片 - 放在中间 */}
-            <div className="w-full max-w-4xl">
+            {/* 快捷功能卡片 */}
+            <div className="w-full max-w-3xl">
               <QuickActions onActionClick={handleQuickAction} />
             </div>
           </div>
         ) : (
           // 有消息时的显示
-          <div className="max-w-3xl mx-auto space-y-6 pb-4">
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'} animate-fadeIn`}
-              >
-                <div
-                  className={`max-w-[80%] rounded-2xl px-5 py-3 ${
-                    msg.sender === 'user'
-                      ? 'bg-blue-600 text-white rounded-br-none'
-                      : 'bg-white border border-gray-200 shadow-sm rounded-bl-none'
-                  }`}
-                >
-                  <p className="whitespace-pre-wrap">{msg.content}</p>
-                  {msg.created_at && (
-                    <p className={`text-xs mt-1 ${msg.sender === 'user' ? 'text-blue-200' : 'text-gray-500'}`}>
-                      {new Date(msg.created_at * 1000).toLocaleTimeString()}
-                    </p>
-                  )}
-                </div>
-              </div>
-            ))}
-            
-            {isLoading && (
-              <div className="flex justify-start animate-fadeIn">
-                <div className="bg-white border border-gray-200 shadow-sm rounded-2xl rounded-bl-none px-5 py-3">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse"></div>
-                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse delay-75"></div>
-                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse delay-150"></div>
-                  </div>
-                  <p className="text-xs text-gray-500 mt-2">AI 正在思考中...</p>
-                </div>
-              </div>
-            )}
+          <div className="max-w-3xl mx-auto">
+            {/* 消息列表 */}
+            <div className="space-y-3">
+              {messages.map(renderMessage)}
+            </div>
             
             <div ref={messagesEndRef} />
           </div>
         )}
       </div>
 
-      {/* 消息输入区域 - 固定在底部 */}
-      <div className="sticky bottom-0 p-4 bg-gradient-to-t from-white via-white to-transparent pt-8">
-        <div className="max-w-4xl mx-auto">
+      {/* 消息输入区域 */}
+      <div className="sticky bottom-0 p-4 bg-gradient-to-t from-white via-white to-transparent pt-4">
+        <div className="max-w-3xl mx-auto">
           <MessageInput
             onSendMessage={handleSendMessage}
             onAttachmentClick={handleAttachmentClick}
@@ -367,13 +498,30 @@ export default function ChatWindow() {
             disabled={isLoading}
           />
           
-          {/* 使用提示 */}
-          <div className="text-center mt-4 text-sm text-gray-500">
-            <p>
-              {isLoading 
-                ? 'AI正在回复中...' 
-                : `支持流式响应和上下文记忆${currentConversationId ? `，会话ID: ${currentConversationId.slice(0, 8)}...` : ''}`}
-            </p>
+          {/* 底部提示 */}
+          <div className="text-center mt-3">
+            <div className="inline-flex items-center gap-1.5 text-xs text-gray-500">
+              {isLoading ? (
+                <>
+                  <div className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></div>
+                  <span>  { 'AI正在处理, ' + thinkingStatus.currentStep + ', 处理进度：' + thinkingStatus.progress + '% ...' } </span>
+                </>
+              ) : thinkingStatus.isActive ? (
+                <>
+                  <div className="w-1.5 h-1.5 bg-purple-500 rounded-full animate-pulse"></div>
+                  <span>深度思考中</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3 h-3 text-gray-400" />
+                  <span>
+                    {currentConversationId 
+                      ? '上下文记忆已启用'
+                      : '支持深度思考和上下文记忆'}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
