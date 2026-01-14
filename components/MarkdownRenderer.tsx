@@ -19,7 +19,7 @@ export const MarkdownRenderer = ({ content }: Props) => {
         code({ node, inline, className, children, ...props }: any) {
           const match = /language-(\w+)/.exec(className || '');
           return !inline && match ? (
-            <div className="my-4 rounded-lg overflow-hidden text-sm">
+            <div className="my-4 rounded-lg overflow-hidden text-sm max-w-full">
               <div className="bg-gray-100 px-4 py-1.5 text-xs text-gray-500 border-b flex justify-between">
                 <span>{match[1]}</span>
               </div>

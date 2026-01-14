@@ -16,6 +16,7 @@ import {
 import MessageInput from './MessageInput';
 import QuickActions from './QuickActions';
 import { chatService } from '../api/chat';
+import { MarkdownRenderer } from './MarkdownRenderer';
 
 // --- 类型定义 ---
 interface ChatMessage {
@@ -117,18 +118,35 @@ export default function ChatWindow() {
   // 渲染单条消息
   const renderMessage = (msg: ChatMessage) => {
     const isUser = msg.sender === 'user';
+    
     return (
       <div key={msg.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-6 animate-in fade-in slide-in-from-bottom-2`}>
-        <div className={`flex max-w-[85%] md:max-w-[75%] ${isUser ? 'flex-row-reverse' : 'flex-row'} gap-3`}>
+        <div className={`flex max-w-[90%] md:max-w-[80%] ${isUser ? 'flex-row-reverse' : 'flex-row'} gap-3`}>
           {/* 头像 */}
-          <div className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] ${isUser ? 'bg-blue-600 text-white' : 'bg-orange-100 text-orange-600'}`}>
+          <div className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] shadow-sm ${
+            isUser ? 'bg-blue-600 text-white' : 'bg-orange-100 text-orange-600'
+          }`}>
             {isUser ? <User className="w-4 h-4" /> : 'AI'}
           </div>
-          {/* 气泡 */}
-          <div className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm ${
-            isUser ? 'bg-[#1a73e8] text-white rounded-tr-none' : 'bg-white border border-gray-100 text-gray-800 rounded-tl-none'
+
+          {/* 消息气泡 */}
+          <div className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm transition-all ${
+            isUser 
+              ? 'bg-[#1a73e8] text-white rounded-tr-none' 
+              : 'bg-white border border-gray-100 text-gray-800 rounded-tl-none'
           }`}>
-            <div className="whitespace-pre-wrap">{msg.content || (isLoading && !isUser && <Typing />)}</div>
+            {/* 这里的逻辑是关键：如果是AI且没内容，显示打字动画；如果有内容，交给Markdown渲染 */}
+            {isUser ? (
+              <div className="whitespace-pre-wrap">{msg.content}</div>
+            ) : (
+              <div className="markdown-container min-w-[20px]">
+                {msg.content ? (
+                  <MarkdownRenderer content={msg.content} />
+                ) : (
+                  <Typing />
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
