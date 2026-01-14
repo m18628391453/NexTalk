@@ -30,10 +30,11 @@ export interface ChatRequest {
   response_mode?: 'streaming' | 'blocking';
   conversation_id?: string;
   user?: string;
-  inputs?: Record<string, any>;
+  inputs: Record<string, any>; // 必填字段
   files?: any[];
   auto_generate_name?: boolean;
   workflow_id?: string;
+  trace_id?: string; // 可选字段
 }
 
 class ChatService {
@@ -46,12 +47,14 @@ class ChatService {
     };
   }
 
+  // 阻塞模式
   async sendMessage(request: ChatRequest): Promise<ChatCompletionResponse> {
-    // 默认使用流式响应
     const payload = {
       ...request,
       response_mode: request.response_mode || 'blocking',
     };
+
+    console.log('发送请求:', payload);
 
     const response = await fetch(`${API_BASE_URL}/chat-messages`, {
       method: 'POST',
@@ -61,7 +64,8 @@ class ChatService {
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.message || '发送消息失败');
+      console.error('API错误:', error);
+      throw new Error(error.message || `发送消息失败: ${response.status}`);
     }
 
     return response.json();
@@ -74,10 +78,16 @@ class ChatService {
     onComplete: () => void,
     onError: (error: any) => void
   ) {
-    const payload = {
-      ...request,
+    // 构建完整的请求体
+    const payload: ChatRequest = {
+      query: request.query,
+      conversation_id: request.conversation_id,
+      user: request.user || 'default_user',
+      inputs: request.inputs || {}, // 确保有 inputs 字段
       response_mode: 'streaming',
     };
+
+    console.log('发送流式请求:', payload);
 
     try {
       const response = await fetch(`${API_BASE_URL}/chat-messages`, {
@@ -86,9 +96,21 @@ class ChatService {
         body: JSON.stringify(payload),
       });
 
+      console.log('响应状态:', response.status, response.statusText);
+
       if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`请求失败: ${response.status} - ${errorText}`);
+        let errorMessage = `请求失败: ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = `${errorMessage} - ${errorData.message || JSON.stringify(errorData)}`;
+          console.error('API错误详情:', errorData);
+        } catch (e) {
+          // 如果无法解析JSON，尝试获取文本
+          const errorText = await response.text();
+          errorMessage = `${errorMessage} - ${errorText}`;
+          console.error('API错误文本:', errorText);
+        }
+        throw new Error(errorMessage);
       }
 
       if (!response.body) {
@@ -104,6 +126,7 @@ class ChatService {
           const { done, value } = await reader.read();
           
           if (done) {
+            console.log('流式响应完成');
             onComplete();
             break;
           }
@@ -120,18 +143,27 @@ class ChatService {
               if (dataStr.trim()) {
                 try {
                   const data = JSON.parse(dataStr);
+                  console.log('收到数据块:', data.event, data);
                   onChunk(data);
                 } catch (e) {
                   console.warn('解析流数据失败，跳过该行:', e, dataStr);
+                  // 尝试打印原始数据
+                  console.log('原始数据行:', line);
                 }
               }
+            } else if (line.trim()) {
+              console.log('非data行:', line.trim());
             }
           }
         }
+      } catch (streamError) {
+        console.error('读取流时出错:', streamError);
+        throw streamError;
       } finally {
         reader.releaseLock();
       }
     } catch (error) {
+      console.error('流式请求失败:', error);
       onError(error);
     }
   }

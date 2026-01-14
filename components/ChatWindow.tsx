@@ -31,6 +31,7 @@ export default function ChatWindow() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
+  // ChatWindow.tsx 修改 handleSendMessage 函数中的调用部分
   const handleSendMessage = async (message: string) => {
     console.log('发送消息:', message);
     
@@ -70,11 +71,12 @@ export default function ChatWindow() {
         {
           query: message,
           conversation_id: currentConversationId,
-          user: 'demo_user',
+          user: 'demo_user_123', // 使用一个固定的用户ID
+          inputs: {}, // 添加必填的inputs字段（可以为空对象）
           response_mode: 'streaming',
         },
         (chunk) => {
-          console.log('收到数据块:', chunk);
+          console.log('处理数据块:', chunk.event);
           
           switch (chunk.event) {
             case 'message':
@@ -100,6 +102,7 @@ export default function ChatWindow() {
               // 更新会话ID
               if (conversationId && !currentConversationId) {
                 setCurrentConversationId(conversationId);
+                console.log('设置新会话ID:', conversationId);
               }
               
               if (chunk.task_id) {
@@ -108,7 +111,7 @@ export default function ChatWindow() {
               break;
               
             case 'message_end':
-              console.log('消息结束:', chunk);
+              console.log('收到消息结束事件:', chunk);
               setIsLoading(false);
               break;
               
@@ -127,12 +130,32 @@ export default function ChatWindow() {
               );
               break;
               
+            case 'workflow_started':
+              console.log('工作流开始:', chunk);
+              break;
+              
+            case 'node_started':
+              console.log('节点开始:', chunk);
+              break;
+              
+            case 'node_finished':
+              console.log('节点完成:', chunk);
+              break;
+              
+            case 'workflow_finished':
+              console.log('工作流完成:', chunk);
+              break;
+              
+            case 'ping':
+              console.log('收到ping事件');
+              break;
+              
             default:
-              console.log('其他事件:', chunk.event);
+              console.log('其他事件:', chunk.event, chunk);
           }
         },
         () => {
-          console.log('流式响应完成');
+          console.log('流式响应完成回调');
           setIsLoading(false);
         },
         (error) => {
