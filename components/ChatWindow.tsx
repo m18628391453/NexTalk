@@ -253,6 +253,9 @@ export default function ChatWindow() {
     .animate-spin-slow {
       animation: spin-slow 3s linear infinite;
     }
+    .no-content {
+      display: none;
+    }
   `;
 
   return (
@@ -320,7 +323,7 @@ export default function ChatWindow() {
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'} animate-fadeIn`}
+                className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'} animate-fadeIn ${msg.content ? '' : 'no-content' }`}
               >
                 <div
                   className={`max-w-[80%] rounded-2xl px-5 py-3 ${
@@ -351,7 +354,6 @@ export default function ChatWindow() {
                 </div>
               </div>
             )}
-            
             <div ref={messagesEndRef} />
           </div>
         )}
@@ -366,15 +368,6 @@ export default function ChatWindow() {
             onVoiceInputClick={handleVoiceInputClick}
             disabled={isLoading}
           />
-          
-          {/* 使用提示 */}
-          <div className="text-center mt-4 text-sm text-gray-500">
-            <p>
-              {isLoading 
-                ? 'AI正在回复中...' 
-                : `支持流式响应和上下文记忆${currentConversationId ? `，会话ID: ${currentConversationId.slice(0, 8)}...` : ''}`}
-            </p>
-          </div>
         </div>
       </div>
     </div>
