@@ -48,7 +48,7 @@ export default function ChatWindow() {
   const [isLoading, setIsLoading] = useState(false);
   const [currentConversationId, setCurrentConversationId] = useState<string>();
   const [thinkingStatus, setThinkingStatus] = useState<ThinkingStatus>({ isActive: false });
-  
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController>(null);
 
@@ -60,20 +60,18 @@ export default function ChatWindow() {
   // 发送消息逻辑 (复用你之前的 Dify 对接逻辑)
   const handleSendMessage = async (message: string) => {
     if (!message.trim()) return;
-
     const userMessage: ChatMessage = { id: Date.now(), content: message, sender: 'user' };
     setMessages(prev => [...prev, userMessage]);
-    
+    // 在 handleSendMessage 函数里
     setIsLoading(true);
     setThinkingStatus({ isActive: true, currentStep: '正在思考...', progress: 10 });
-
     if (abortControllerRef.current) abortControllerRef.current.abort();
     abortControllerRef.current = new AbortController();
-
     try {
       let accumulatedContent = '';
       const aiMessageId = Date.now() + 1;
       let hasCreatedAIMessage = false;
+      let hasClearedThinking = false; // 新增一个标志位
 
       await chatService.sendMessageStream(
         {
@@ -84,27 +82,43 @@ export default function ChatWindow() {
           response_mode: 'streaming',
         },
         (chunk) => {
+          if (chunk.event === 'message' && chunk.answer && !hasClearedThinking) {
+            setThinkingStatus({ isActive: false });
+            hasClearedThinking = true; // 标记已清除
+          }
+
           if (chunk.event === 'message') {
             if (!hasCreatedAIMessage) {
               setMessages(prev => [...prev, { id: aiMessageId, content: '', sender: 'ai' }]);
               hasCreatedAIMessage = true;
             }
             accumulatedContent += chunk.answer || '';
-            setMessages(prev => prev.map(msg => 
+            setMessages(prev => prev.map(msg =>
               msg.id === aiMessageId ? { ...msg, content: accumulatedContent, conversation_id: chunk.conversation_id } : msg
             ));
             if (chunk.conversation_id && !currentConversationId) setCurrentConversationId(chunk.conversation_id);
           }
-          
           if (chunk.event === 'node_started') {
-            setThinkingStatus(prev => ({ ...prev, currentStep: `${chunk.data?.title || '处理中'}...` }));
+            // 如果还没有收到真正的回复，更新思考状态
+            if (!hasClearedThinking) {
+              setThinkingStatus(prev => ({ ...prev, currentStep: `${chunk.data?.title || '处理中'}...` }));
+            }
           }
         },
-        () => { setIsLoading(false); setThinkingStatus({ isActive: false }); },
-        (err) => { console.error(err); setIsLoading(false); }
+        () => {
+          setIsLoading(false);
+          // 确保思考状态被清除
+          setThinkingStatus({ isActive: false });
+        },
+        (err) => {
+          console.error(err);
+          setIsLoading(false);
+          setThinkingStatus({ isActive: false });
+        }
       );
     } catch (error) {
       setIsLoading(false);
+      setThinkingStatus({ isActive: false });
     }
   };
 
@@ -118,23 +132,21 @@ export default function ChatWindow() {
   // 渲染单条消息
   const renderMessage = (msg: ChatMessage) => {
     const isUser = msg.sender === 'user';
-    
+
     return (
       <div key={msg.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-6 animate-in fade-in slide-in-from-bottom-2`}>
         <div className={`flex max-w-[90%] md:max-w-[80%] ${isUser ? 'flex-row-reverse' : 'flex-row'} gap-3`}>
           {/* 头像 */}
-          <div className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] shadow-sm ${
-            isUser ? 'bg-blue-600 text-white' : 'bg-orange-100 text-orange-600'
-          }`}>
+          <div className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] shadow-sm ${isUser ? 'bg-blue-600 text-white' : 'bg-orange-100 text-orange-600'
+            }`}>
             {isUser ? <User className="w-4 h-4" /> : 'AI'}
           </div>
 
           {/* 消息气泡 */}
-          <div className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm transition-all ${
-            isUser 
-              ? 'bg-[#1a73e8] text-white rounded-tr-none' 
-              : 'bg-white border border-gray-100 text-gray-800 rounded-tl-none'
-          }`}>
+          <div className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm transition-all ${isUser
+            ? 'bg-[#1a73e8] text-white rounded-tr-none'
+            : 'bg-white border border-gray-100 text-gray-800 rounded-tl-none'
+            }`}>
             {/* 这里的逻辑是关键：如果是AI且没内容，显示打字动画；如果有内容，交给Markdown渲染 */}
             {isUser ? (
               <div className="whitespace-pre-wrap">{msg.content}</div>
@@ -155,13 +167,13 @@ export default function ChatWindow() {
 
   return (
     <div className="flex h-screen w-full bg-white text-[#1f1f1f] font-sans overflow-hidden">
-      
+
       {/* --- 左侧边栏 (仅 PC 端显示) --- */}
       <aside className="hidden md:flex w-[260px] flex-col bg-[#f9f9f9] border-r border-gray-200/80">
         <div className="p-4 flex items-center justify-between">
           <div className="flex items-center gap-2 font-medium">
             <div className="w-7 h-7 bg-orange-100 rounded-lg flex items-center justify-center text-orange-600">
-               <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-4 h-4" />
             </div>
             <span className="text-sm">智能助手</span>
           </div>
@@ -169,7 +181,7 @@ export default function ChatWindow() {
         </div>
 
         <div className="px-3 mb-4">
-          <button 
+          <button
             onClick={handleNewConversation}
             className="w-full flex items-center justify-between px-3 py-2 bg-white border border-gray-200 rounded-xl text-blue-600 shadow-sm hover:shadow-md transition-all active:scale-95"
           >
@@ -178,8 +190,8 @@ export default function ChatWindow() {
               <span>新对话</span>
             </div>
             <div className="flex items-center gap-0.5 opacity-40">
-               <span className="text-[10px] border px-1 rounded">⌘</span>
-               <span className="text-[10px] border px-1 rounded">K</span>
+              <span className="text-[10px] border px-1 rounded">⌘</span>
+              <span className="text-[10px] border px-1 rounded">K</span>
             </div>
           </button>
         </div>
@@ -195,16 +207,16 @@ export default function ChatWindow() {
         </div>
 
         <div className="p-4 border-t border-gray-200">
-           <div className="flex items-center gap-3 p-2 hover:bg-gray-200/50 rounded-xl cursor-pointer transition-colors">
-              <div className="w-8 h-8 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center font-bold text-xs">莲</div>
-              <span className="text-sm font-medium flex-1">莲华君</span>
-           </div>
+          <div className="flex items-center gap-3 p-2 hover:bg-gray-200/50 rounded-xl cursor-pointer transition-colors">
+            <div className="w-8 h-8 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center font-bold text-xs">莲</div>
+            <span className="text-sm font-medium flex-1">莲华君</span>
+          </div>
         </div>
       </aside>
 
       {/* --- 右侧主区域 --- */}
       <div className="flex-1 flex flex-col min-w-0 relative bg-white">
-        
+
         {/* 顶栏: 手机端显示完整，PC端只显示通知 */}
         <header className="flex items-center justify-between p-3 md:p-4 border-b border-gray-50 md:border-none">
           <button className="md:hidden p-2 hover:bg-gray-100 rounded-lg">
@@ -212,11 +224,7 @@ export default function ChatWindow() {
           </button>
           <div className="md:hidden font-bold text-sm text-gray-700">智能助手</div>
           <div className="hidden md:block"></div> {/* 占位 */}
-          <div className="flex items-center gap-2">
-            <button className="p-2 hover:bg-gray-100 rounded-full text-gray-400 transition-colors">
-              <Bell className="w-5 h-5" />
-            </button>
-          </div>
+          <div className="flex items-center gap-2"></div>
         </header>
 
         {/* 聊天内容区 */}
@@ -235,7 +243,7 @@ export default function ChatWindow() {
                   '写一封条理清晰的邮件', '快递的“私密发货”能保密吗？',
                   '飞机窗户为什么大多是圆的？'
                 ].map((text, idx) => (
-                  <button 
+                  <button
                     key={idx}
                     onClick={() => handleSendMessage(text)}
                     className="p-3.5 text-left text-[13px] text-gray-600 bg-[#f7f7f7] hover:bg-[#efefef] border border-transparent rounded-2xl transition-all"
@@ -249,11 +257,11 @@ export default function ChatWindow() {
             /* 对话列表 */
             <div className="max-w-3xl mx-auto px-4 py-6 md:px-0">
               {messages.map(renderMessage)}
-              {thinkingStatus.isActive && !messages.find(m => m.id === Date.now()+1) && (
-                 <div className="flex gap-3 mb-6">
-                    <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center text-xs">AI</div>
-                    <Typing />
-                 </div>
+              {thinkingStatus.isActive && !messages.find(m => m.id === Date.now() + 1) && (
+                <div className="flex gap-3 mb-6">
+                  <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center text-xs">AI</div>
+                  <Typing />
+                </div>
               )}
               <div ref={messagesEndRef} className="h-4" />
             </div>
@@ -269,12 +277,12 @@ export default function ChatWindow() {
             />
             {/* 状态显示 */}
             <div className="h-6 mt-2 flex justify-center">
-               {isLoading && (
-                 <div className="flex items-center gap-2 text-[11px] text-gray-400">
-                    <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></span>
-                    <span>{thinkingStatus.currentStep}</span>
-                 </div>
-               )}
+              {isLoading && (
+                <div className="flex items-center gap-2 text-[11px] text-gray-400">
+                  <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></span>
+                  <span>{thinkingStatus.currentStep}</span>
+                </div>
+              )}
             </div>
           </div>
         </footer>
