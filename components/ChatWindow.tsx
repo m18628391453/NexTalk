@@ -137,9 +137,9 @@ export default function ChatWindow() {
       <div key={msg.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-6 animate-in fade-in slide-in-from-bottom-2`}>
         <div className={`flex max-w-[90%] md:max-w-[80%] ${isUser ? 'flex-row-reverse' : 'flex-row'} gap-3`}>
           {/* 头像 */}
-          <div className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] shadow-sm ${isUser ? 'bg-blue-600 text-white' : 'bg-orange-100 text-orange-600'
+          <div className={`w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] shadow-sm ${isUser ? 'bg-blue-600 text-white' : 'bg-orange-100 text-orange-600'
             }`}>
-            {isUser ? <User className="w-4 h-4" /> : 'AI'}
+            {isUser ? <User className="w-5 h-5" /> : 'AI'}
           </div>
 
           {/* 消息气泡 */}
@@ -208,7 +208,7 @@ export default function ChatWindow() {
 
         <div className="p-4 border-t border-gray-200">
           <div className="flex items-center gap-3 p-2 hover:bg-gray-200/50 rounded-xl cursor-pointer transition-colors">
-            <div className="w-8 h-8 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center font-bold text-xs">莲</div>
+            <div className="w-10 h-10 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center font-bold text-xs">莲</div>
             <span className="text-sm font-medium flex-1">莲华君</span>
           </div>
         </div>
@@ -259,7 +259,7 @@ export default function ChatWindow() {
               {messages.map(renderMessage)}
               {thinkingStatus.isActive && !messages.find(m => m.id === Date.now() + 1) && (
                 <div className="flex gap-3 mb-6">
-                  <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center text-xs">AI</div>
+                  <div className="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center text-xs">AI</div>
                   <Typing />
                 </div>
               )}
